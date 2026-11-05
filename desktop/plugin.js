@@ -1341,6 +1341,10 @@ function FindingsCard({ repo, pr }) {
       }),
       open && jsxs('div', {
         children: [
+          // Long reviews scroll inside the card so the tabs and review bar stay on screen.
+          jsxs('div', {
+            style: { maxHeight: '42vh', overflowY: 'auto' },
+            children: [
           jsxs('div', {
             className: 'prs-md',
             children: [
@@ -1364,7 +1368,9 @@ function FindingsCard({ repo, pr }) {
                 ]
               })
             ]
-          }, f.id)),
+          }, f.id))
+            ]
+          }),
           jsxs('div', {
             className: 'prs-actions', style: { padding: '8px 10px', borderTop: '1px solid var(--ui-stroke-tertiary)' },
             children: [
