@@ -287,7 +287,7 @@ PR_LIST_Q = """
 query($owner:String!,$name:String!,$states:[PullRequestState!]){
   repository(owner:$owner,name:$name){
     pullRequests(first:40,states:$states,orderBy:{field:UPDATED_AT,direction:DESC}){
-      nodes{ number title isDraft state updatedAt additions deletions headRefName baseRefName reviewDecision url
+      nodes{ number title isDraft state updatedAt additions deletions headRefName headRefOid baseRefName changedFiles reviewDecision url
         author{login avatarUrl}
         comments{totalCount}
         commits(last:1){nodes{commit{statusCheckRollup{state}}}} }
@@ -321,7 +321,7 @@ def pulls(repo: str, state: str = "OPEN"):
     return {"pulls": items}
 
 
-PR_FIELDS = """number title isDraft state updatedAt additions deletions headRefName baseRefName reviewDecision url
+PR_FIELDS = """number title isDraft state updatedAt additions deletions headRefName headRefOid baseRefName changedFiles reviewDecision url
         author{login avatarUrl}
         repository{nameWithOwner}
         comments{totalCount}
@@ -641,3 +641,42 @@ def watch(items: str = Query("")):
                     "review": pr["reviewDecision"], "checks": _rollup(pr), "url": pr["url"],
                     "comments": pr["comments"]["totalCount"], "reviews": pr["reviews"]["totalCount"]}
     return {"items": out}
+
+
+# ------------------------------------------------------------------- findings
+# Review findings Hermes hands back through the pr_studio_submit_findings tool.
+# The store lives next to __init__.py; load it by path because this module is
+# mounted by the plugin host, not imported as part of the plugin package.
+
+
+def _findings_store():
+    import importlib.util
+
+    path = Path(__file__).resolve().parents[1] / "findings_store.py"
+    spec = importlib.util.spec_from_file_location("pr_studio_findings_store", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+@router.get("/findings")
+def findings(repo: str, number: int):
+    check_repo(repo)
+    check_number(number)
+    return {"review": _findings_store().get(repo, number)}
+
+
+@router.get("/findings/summary")
+def findings_summary():
+    return {"items": _findings_store().summary()}
+
+
+@router.post("/findings/dismiss")
+def findings_dismiss(body: dict):
+    """Remove accepted or rejected findings (ids), or the whole review when ids is absent."""
+    check_repo(body.get("repo", ""))
+    number = check_number(body.get("number"))
+    ids = body.get("ids")
+    if ids is not None and (not isinstance(ids, list) or not all(isinstance(i, str) for i in ids) or len(ids) > 100):
+        raise HTTPException(400, "ids must be a list of finding ids")
+    return {"review": _findings_store().dismiss(body["repo"], number, ids)}
