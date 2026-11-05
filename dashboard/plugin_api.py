@@ -542,6 +542,8 @@ def review(body: dict):
     event = body.get("event")
     if event not in REVIEW_EVENTS:
         raise HTTPException(400, "event must be APPROVE, REQUEST_CHANGES or COMMENT")
+    if event == "APPROVE" and body.get("approve_confirmed") is not True:
+        raise HTTPException(400, "approving needs explicit confirmation (approve_confirmed)")
     text = (body.get("body") or "").strip() if isinstance(body.get("body"), str) else ""
     if event == "REQUEST_CHANGES" and not text and not body.get("comments"):
         raise HTTPException(400, "request changes needs a summary or at least one comment")

@@ -74,13 +74,25 @@ class Validation(unittest.TestCase):
 class Writes(unittest.TestCase):
     def test_review_posts_expected_payload(self):
         with mock.patch.object(p, "rest", return_value={"html_url": "u", "state": "APPROVED"}) as r:
-            res = p.review({"repo": "o/r", "number": 5, "event": "APPROVE", "body": "lgtm", "commit_id": "a" * 40,
+            res = p.review({"repo": "o/r", "number": 5, "event": "APPROVE", "approve_confirmed": True, "body": "lgtm", "commit_id": "a" * 40,
                             "comments": [{"path": "x.py", "line": 2, "side": "RIGHT", "body": "nit"}]})
         self.assertTrue(res["ok"])
         method, path, payload = r.call_args.args
         self.assertEqual((method, path), ("POST", "repos/o/r/pulls/5/reviews"))
         self.assertEqual(payload["event"], "APPROVE")
         self.assertEqual(payload["comments"][0]["path"], "x.py")
+
+    def test_approve_requires_explicit_confirmation(self):
+        for extra in ({}, {"approve_confirmed": "true"}, {"approve_confirmed": 1}):
+            with mock.patch.object(p, "rest") as r:
+                with self.assertRaises(HTTPException):
+                    p.review({"repo": "o/r", "number": 5, "event": "APPROVE", "body": "a note", **extra})
+                r.assert_not_called()
+
+    def test_comment_never_sends_approve(self):
+        with mock.patch.object(p, "rest", return_value={}) as r:
+            p.review({"repo": "o/r", "number": 5, "event": "COMMENT", "body": "check this", "approve_confirmed": True})
+        self.assertEqual(r.call_args[0][2]["event"], "COMMENT")
 
     def test_review_rejects_bad_event_and_empty_request_changes(self):
         with self.assertRaises(HTTPException):

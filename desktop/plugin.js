@@ -979,7 +979,7 @@ function ReviewBar({ repo, pr, refetch }) {
     try {
       await api('/review', {
         method: 'POST',
-        body: { repo, number: pr.number, event, body: summary, commit_id: pr.headRefOid, comments: drafts.map(({ path, line, side, body }) => ({ path, line, side, body })) }
+        body: { repo, number: pr.number, event, approve_confirmed: event === 'APPROVE', body: summary, commit_id: pr.headRefOid, comments: drafts.map(({ path, line, side, body }) => ({ path, line, side, body })) }
       })
       clearDrafts(key)
       setSummary('')
@@ -1020,8 +1020,8 @@ function ReviewBar({ repo, pr, refetch }) {
           jsxs('div', {
             className: 'prs-actions',
             children: [
-              jsx(Button, { size: 'xs', disabled: !summary.trim() && !drafts.length, variant: 'outline', onClick: () => setConfirm('COMMENT'), children: 'Comment' }),
-              jsx(Button, { size: 'xs', onClick: () => setConfirm('APPROVE'), children: 'Approve' }),
+              jsx(Button, { size: 'xs', disabled: !summary.trim() && !drafts.length, onClick: () => setConfirm('COMMENT'), children: 'Comment' }),
+              jsx(Button, { size: 'xs', variant: 'ghost', onClick: () => setConfirm('APPROVE'), children: 'Approve…' }),
               jsx(Button, { size: 'xs', variant: 'destructive', disabled: !summary.trim() && !drafts.length, onClick: () => setConfirm('REQUEST_CHANGES'), children: 'Request changes' })
             ]
           })
@@ -1032,7 +1032,7 @@ function ReviewBar({ repo, pr, refetch }) {
         onClose: () => setConfirm(null),
         onConfirm: () => submit(confirm),
         title: `${labels[confirm] || ''} on ${repo}#${pr.number}?`,
-        description: `This posts to GitHub as you${drafts.length ? `, with ${drafts.length} line comment${drafts.length > 1 ? 's' : ''}` : ''}.`,
+        description: confirm === 'APPROVE' ? 'This APPROVES the pull request and lets it be merged. If you only meant to leave a note, cancel and use Comment.' : `This posts to GitHub as you${drafts.length ? `, with ${drafts.length} line comment${drafts.length > 1 ? 's' : ''}` : ''}.`,
         confirmLabel: labels[confirm] || 'Submit',
         busyLabel: 'Submitting…',
         destructive: confirm === 'REQUEST_CHANGES'
