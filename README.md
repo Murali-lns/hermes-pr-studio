@@ -30,6 +30,8 @@ Rendered from the real plugin code and backend with synthetic PRs (`tests/headle
 |---|---|---|---|
 | ![select](docs/screenshots/select-prs.png) | ![badges](docs/screenshots/inbox-badges.png) | ![card](docs/screenshots/findings-card.png) | ![draft](docs/screenshots/accepted-as-draft.png) |
 
+![Filter by person and sort](docs/screenshots/filter-sort.png)
+
 ## Requirements
 
 - Hermes Desktop ≥ 0.22.1

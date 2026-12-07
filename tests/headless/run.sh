@@ -6,7 +6,7 @@ ROOT="$(cd "$HERE/../.." && pwd)"
 HERMES="${HERMES:-$HOME/.hermes/hermes-agent}"
 PORT="${PORT:-8791}"
 W="$(mktemp -d)"; mkdir -p "$HERE/out"
-cp "$HERE"/{server.py,sdk.jsx,main.jsx,index.html} "$W/"
+cp "$HERE"/{server.py,sdk.jsx,main.jsx,index.html,av.svg} "$W/"
 sed "s#'@hermes/plugin-sdk'#'./sdk.jsx'#" "$ROOT/desktop/plugin.js" > "$W/plugin.js"
 cp "$HERE/drive.cjs" "$W/drive.cjs"
 (cd "$HERMES" && NODE_PATH="$HERMES/node_modules" node_modules/.bin/esbuild "$W/main.jsx" --bundle --outfile="$W/bundle.js" \

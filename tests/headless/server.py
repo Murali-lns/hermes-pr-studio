@@ -14,7 +14,7 @@ pkg = importlib.util.module_from_spec(spec); sys.modules["pr_studio_pkg"] = pkg;
 
 now = datetime.datetime.now(datetime.timezone.utc)
 def ts(h): return (now - datetime.timedelta(hours=h)).strftime("%Y-%m-%dT%H:%M:%SZ")
-AV = "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='40' height='40'><circle cx='20' cy='20' r='20' fill='%23566'/></svg>"
+AV = "/av.svg"
 def sha(c): return (c * 40)[:40]
 PRS = {
   412: dict(title="Add coupon codes to checkout", author="maya", branch="feat/coupons", head=sha("a"), add=184, dele=12, files=6, h=3, review=None),
