@@ -287,7 +287,7 @@ PR_LIST_Q = """
 query($owner:String!,$name:String!,$states:[PullRequestState!]){
   repository(owner:$owner,name:$name){
     pullRequests(first:40,states:$states,orderBy:{field:UPDATED_AT,direction:DESC}){
-      nodes{ number title isDraft state updatedAt additions deletions headRefName headRefOid baseRefName changedFiles reviewDecision url
+      nodes{ number title isDraft state createdAt updatedAt additions deletions headRefName headRefOid baseRefName changedFiles reviewDecision url
         author{login avatarUrl}
         comments{totalCount}
         commits(last:1){nodes{commit{statusCheckRollup{state}}}} }
@@ -321,7 +321,7 @@ def pulls(repo: str, state: str = "OPEN"):
     return {"pulls": items}
 
 
-PR_FIELDS = """number title isDraft state updatedAt additions deletions headRefName headRefOid baseRefName changedFiles reviewDecision url
+PR_FIELDS = """number title isDraft state createdAt updatedAt additions deletions headRefName headRefOid baseRefName changedFiles reviewDecision url
         author{login avatarUrl}
         repository{nameWithOwner}
         comments{totalCount}

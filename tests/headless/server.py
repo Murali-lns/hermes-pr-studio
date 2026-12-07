@@ -21,17 +21,23 @@ PRS = {
   409: dict(title="Fix login redirect loop after password reset", author="ravi", branch="fix/login-loop", head=sha("b"), add=41, dele=9, files=3, h=7, review="REVIEW_REQUIRED"),
   405: dict(title="Update README badges", author="murali", branch="docs/badges", head=sha("c"), add=6, dele=6, files=1, h=26, review=None),
   401: dict(title="Migrate orders table to UUID primary keys", author="dev-ana", branch="db/uuid-orders", head=sha("d"), add=320, dele=88, files=9, h=50, review="REVIEW_REQUIRED"),
+  415: dict(title="Show coupon savings on the receipt", author="maya", branch="feat/receipt-savings", head=sha("f"), add=22, dele=3, files=2, h=12, review=None),
 }
+# Creation order and comment counts differ from update order so each sort is distinguishable.
+CREATED_H = {412: 100, 409: 8, 405: 30, 401: 60, 415: 20}
+COMMENTS = {412: 5, 409: 1, 405: 0, 401: 12, 415: 2}
 def node(n):
     d = PRS[n]
-    return dict(number=n, title=d["title"], isDraft=False, state="OPEN", updatedAt=ts(d["h"]), additions=d["add"], deletions=d["dele"],
+    return dict(number=n, title=d["title"], isDraft=False, state="OPEN", createdAt=ts(CREATED_H[n]), updatedAt=ts(d["h"]), additions=d["add"], deletions=d["dele"],
         headRefName=d["branch"], headRefOid=d["head"], baseRefName="main", changedFiles=d["files"], reviewDecision=d["review"],
         url=f"https://github.com/acme/shop/pull/{n}", author=dict(login=d["author"], avatarUrl=AV), repository=dict(nameWithOwner="acme/shop"),
-        comments=dict(totalCount=0), commits=dict(nodes=[dict(commit=dict(statusCheckRollup=dict(state="SUCCESS")))]))
+        comments=dict(totalCount=COMMENTS[n]), commits=dict(nodes=[dict(commit=dict(statusCheckRollup=dict(state="SUCCESS")))]))
 PATCH = "@@ -10,6 +10,14 @@ def apply_coupon(cart, code):\n     cart.total = sum(i.price for i in cart.items)\n+    row = db.execute(f\"SELECT pct FROM coupons WHERE code = '{code}'\").fetchone()\n+    if row:\n+        cart.total = cart.total * (100 - row[0]) / 100\n+    return cart\n \n def checkout(cart):\n     charge(cart.total)\n"
 def fake_graphql(query, variables):
     if "review:search" in query:
-        return dict(review=dict(nodes=[node(412), node(409), node(401)]), mine=dict(nodes=[node(405)]), involved=dict(nodes=[]))
+        return dict(review=dict(nodes=[node(412), node(409), node(401)]), mine=dict(nodes=[node(405)]), involved=dict(nodes=[node(415)]))
+    if "pullRequests(first:" in query:
+        return dict(repository=dict(pullRequests=dict(nodes=[node(k) for k in PRS])))
     n = variables.get("number")
     if "reviewThreads" in query: return dict(repository=dict(pullRequest=dict(reviewThreads=dict(nodes=[]))))
     d = PRS[n]

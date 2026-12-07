@@ -43,6 +43,8 @@ const $watch = atom([]) // ['owner/repo#12', ...]
 const $watchChanges = atom({}) // key -> human summary of what changed
 const $drafts = atom({}) // 'owner/repo#12' -> [{path,line,side,body,hunk}]
 const $sel = atom({}) // 'owner/repo#12' -> { repo, pr } ticked for a batch review
+const $authors = atom([]) // logins the PR list is narrowed to; empty = everyone
+const $sort = atom('updated')
 
 const api = (path, opts) => CTX.rest(path, { timeoutMs: 60000, ...(opts || {}) })
 const q = obj =>
@@ -61,6 +63,7 @@ function persist() {
 function setRepo(repo) {
   $repo.set(repo)
   $selected.set(null)
+  $authors.set([])
   persist()
 }
 
@@ -298,6 +301,15 @@ const CSS = `
 .prs-ok{color:var(--ui-diff-add-foreground);border-color:var(--ui-diff-add-border)}
 .prs-bad{color:var(--ui-diff-remove-foreground);border-color:var(--ui-diff-remove-border)}
 .prs-wait{color:var(--ui-accent)}
+.prs-people{display:flex;gap:4px;align-items:center;padding:6px 8px;overflow-x:auto;border-bottom:1px solid var(--ui-stroke-secondary);scrollbar-width:thin}
+.prs-chip{display:inline-flex;align-items:center;gap:4px;flex:none;border:1px solid var(--ui-stroke-secondary);border-radius:999px;padding:1px 8px 1px 2px;background:none;color:var(--ui-text-secondary);font:inherit;font-size:11px;cursor:pointer}
+.prs-chip .prs-av{width:16px;height:16px}
+.prs-chip:hover{background:var(--ui-bg-tertiary)}
+.prs-chip[aria-pressed="true"]{border-color:var(--ui-accent);color:var(--ui-text-primary);background:var(--ui-bg-tertiary)}
+.prs-chip.prs-clear{padding-left:8px}
+.prs-who{background:none;border:0;padding:0;font:inherit;color:inherit;cursor:pointer}
+.prs-who:hover{color:var(--ui-text-primary);text-decoration:underline}
+.prs-sort{flex:none;width:150px}
 .prs-add{color:var(--ui-diff-add-foreground)}.prs-del{color:var(--ui-diff-remove-foreground)}
 .prs-tabs{display:flex;gap:2px;padding:0 8px;border-bottom:1px solid var(--ui-stroke-secondary)}
 .prs-tab{background:none;border:0;border-bottom:2px solid transparent;color:var(--ui-text-secondary);padding:7px 9px;cursor:pointer;font:inherit}
@@ -475,7 +487,7 @@ function PRRow({ pr, repo, showRepo }) {
               jsx('span', { className: 'prs-add', children: `+${pr.additions}` }),
               jsx('span', { className: 'prs-del', children: `−${pr.deletions}` }),
               pr.commentCount ? jsxs('span', { children: [Ic('comment', 11), ' ', pr.commentCount] }) : null,
-              jsx('span', { children: `${pr.author?.login || 'ghost'} · ${ago(pr.updatedAt)}` }),
+              jsxs('span', { children: [jsx('button', { className: 'prs-who', title: `Show only PRs by ${login(pr)}`, onClick: e => { e.stopPropagation(); $authors.set([login(pr)]) }, children: login(pr) }), ` · ${ago(pr.updatedAt)}`] }),
               changes[key] && jsx('span', { className: 'prs-pill prs-wait', children: changes[key] }),
               jsx(FindingBadge, { repo, pr })
             ]
@@ -491,6 +503,85 @@ function matches(pr, f, repo) {
   if (!f) return true
   if (f.startsWith('#')) return String(pr.number) === f.slice(1)
   return `${pr.title} ${pr.author?.login} ${pr.headRefName} ${repo || ''}`.toLowerCase().includes(f)
+}
+
+function login(pr) {
+  return pr.author?.login || 'ghost'
+}
+
+const SORTS = [
+  { id: 'updated', label: 'Recently updated' },
+  { id: 'newest', label: 'Newest first' },
+  { id: 'oldest', label: 'Oldest first' },
+  { id: 'comments', label: 'Most comments' },
+  { id: 'size', label: 'Biggest change' },
+  { id: 'author', label: 'Author A–Z' }
+]
+
+const time = iso => (iso ? Date.parse(iso) : 0)
+// Each comparator ends on updatedAt so equal keys still list most recent first.
+const SORT_FNS = {
+  updated: (a, b) => time(b.updatedAt) - time(a.updatedAt),
+  newest: (a, b) => time(b.createdAt) - time(a.createdAt) || SORT_FNS.updated(a, b),
+  oldest: (a, b) => time(a.createdAt) - time(b.createdAt) || SORT_FNS.updated(a, b),
+  comments: (a, b) => (b.commentCount || 0) - (a.commentCount || 0) || SORT_FNS.updated(a, b),
+  size: (a, b) => (b.additions + b.deletions) - (a.additions + a.deletions) || SORT_FNS.updated(a, b),
+  author: (a, b) => login(a).localeCompare(login(b), undefined, { sensitivity: 'base' }) || SORT_FNS.updated(a, b)
+}
+
+function sortPulls(pulls, sort) {
+  return [...pulls].sort(SORT_FNS[sort] || SORT_FNS.updated)
+}
+
+function byAuthor(pr, authors) {
+  return !authors.length || authors.includes(login(pr))
+}
+
+function toggleAuthor(name) {
+  const list = $authors.get()
+  $authors.set(list.includes(name) ? list.filter(a => a !== name) : [...list, name])
+}
+
+// Built from the loaded list, busiest author first, so the chips match what can be shown.
+function PeopleBar({ pulls }) {
+  const picked = useValue($authors)
+  const people = new Map()
+  for (const pr of pulls) {
+    const name = login(pr)
+    const p = people.get(name) || { name, user: pr.author, count: 0 }
+    p.count++
+    people.set(name, p)
+  }
+  for (const name of picked) if (!people.has(name)) people.set(name, { name, user: null, count: 0 })
+  const list = [...people.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
+  if (list.length < 2 && !picked.length) return null
+  return jsxs('div', {
+    className: 'prs-people', role: 'toolbar', 'aria-label': 'Filter by author',
+    children: [
+      picked.length > 0 && jsx('button', { className: 'prs-chip prs-clear', title: 'Show everyone', onClick: () => $authors.set([]), children: 'All people' }),
+      ...list.map(p => jsxs('button', {
+        className: 'prs-chip', 'aria-pressed': picked.includes(p.name) ? 'true' : 'false',
+        title: picked.includes(p.name) ? `Stop filtering by ${p.name}` : `Show PRs by ${p.name}`,
+        onClick: () => toggleAuthor(p.name),
+        children: [jsx(Avatar, { user: p.user }), p.name, jsx('span', { className: 'prs-faint', children: p.count })]
+      }, p.name))
+    ]
+  })
+}
+
+function SortSelect() {
+  const sort = useValue($sort)
+  return jsx('div', {
+    className: 'prs-sort',
+    children: jsxs(Select, {
+      value: sort,
+      onValueChange: v => $sort.set(v),
+      children: [
+        jsx(SelectTrigger, { size: 'sm', 'aria-label': 'Sort pull requests', children: jsx(SelectValue, {}) }),
+        jsx(SelectContent, { children: SORTS.map(o => jsx(SelectItem, { value: o.id, children: o.label }, o.id)) })
+      ]
+    })
+  })
 }
 
 function useGhStatus() {
@@ -520,6 +611,8 @@ function useProjectRepo() {
 // ------------------------------------------------------------- inbox scope
 // Opens straight onto your open PRs across GitHub — no repository to pick.
 function Inbox({ filter }) {
+  const authors = useValue($authors)
+  const sort = useValue($sort)
   const projectRepo = useProjectRepo()
   const inbox = useQuery({ queryKey: [ID, 'inbox'], queryFn: () => api('/inbox'), refetchInterval: 90000 })
   const project = useQuery({
@@ -553,17 +646,20 @@ function Inbox({ filter }) {
     const rest = project.data.pulls.filter(pr => !shown.has(`${projectRepo}#${pr.number}`)).map(pr => ({ ...pr, _repo: projectRepo }))
     groups.push({ id: 'project', label: `Open in ${projectRepo}`, pulls: rest })
   }
-  const visible = groups.map(g => ({ ...g, pulls: g.pulls.filter(pr => matches(pr, f, pr._repo)) })).filter(g => g.pulls.length)
+  const searched = groups.map(g => ({ ...g, pulls: g.pulls.filter(pr => matches(pr, f, pr._repo)) }))
+  const unique = new Map(searched.flatMap(g => g.pulls.map(pr => [`${pr._repo}#${pr.number}`, pr])))
+  const visible = searched.map(g => ({ ...g, pulls: sortPulls(g.pulls.filter(pr => byAuthor(pr, authors)), sort) })).filter(g => g.pulls.length)
+  const people = jsx(PeopleBar, { pulls: [...unique.values()] })
   if (!visible.length) {
-    return jsx('div', { className: 'prs-empty', children: f ? 'No pull requests match the filter.' : 'No open pull requests need you right now.' })
+    return jsxs(Fragment, { children: [people, jsx('div', { className: 'prs-empty', children: f || authors.length ? 'No pull requests match the filter.' : 'No open pull requests need you right now.' })] })
   }
-  return jsx(Fragment, {
-    children: visible.map(g => jsxs(Fragment, {
+  return jsxs(Fragment, {
+    children: [people, ...visible.map(g => jsxs(Fragment, {
       children: [
         jsxs('div', { className: 'prs-group', children: [g.label, jsx('span', { className: 'prs-count', children: g.pulls.length })] }),
         ...g.pulls.map(pr => jsx(PRRow, { pr, repo: pr._repo, showRepo: g.id !== 'project' }, `${pr._repo}#${pr.number}`))
       ]
-    }, g.id))
+    }, g.id))]
   })
 }
 
@@ -577,11 +673,15 @@ function RepoList({ repo, filter }) {
     queryFn: () => api(`/pulls?${q({ repo, state })}`),
     refetchInterval: 90000
   })
+  const authors = useValue($authors)
+  const sort = useValue($sort)
   const f = filter.trim().toLowerCase()
-  const items = (list.data?.pulls || []).filter(pr => matches(pr, f))
+  const searched = (list.data?.pulls || []).filter(pr => matches(pr, f))
+  const items = sortPulls(searched.filter(pr => byAuthor(pr, authors)), sort)
   return jsxs(Fragment, {
     children: [
       jsx('div', { className: 'prs-top', children: jsx(SegmentedControl, { options: STATES, value: state, onChange: setState, sizing: 'content' }) }),
+      jsx(PeopleBar, { pulls: searched }),
       jsx('div', {
         className: 'prs-scroll',
         children: list.isLoading
@@ -589,7 +689,7 @@ function RepoList({ repo, filter }) {
           : list.error
             ? jsx(ErrorBox, { error: list.error, retry: list.refetch })
             : !items.length
-              ? jsx('div', { className: 'prs-empty', children: state === 'OPEN' ? `No open pull requests in ${repo}.` : 'No pull requests.' })
+              ? jsx('div', { className: 'prs-empty', children: f || authors.length ? 'No pull requests match the filter.' : state === 'OPEN' ? `No open pull requests in ${repo}.` : 'No pull requests.' })
               : items.map(pr => jsx(PRRow, { pr, repo }, pr.number))
       })
     ]
@@ -670,7 +770,7 @@ function PRList() {
           jsx(IconBtn, { icon: 'refresh', title: 'Refresh', onClick: () => qc.invalidateQueries({ queryKey: [ID] }) })
         ]
       }),
-      jsx('div', { className: 'prs-top', children: jsx(SearchField, { placeholder: 'Filter (#42, title, author, branch)', value: filter, onChange: setFilter, containerClassName: 'w-full' }) }),
+      jsxs('div', { className: 'prs-top', children: [jsx(SearchField, { placeholder: 'Filter (#42, title, author, branch)', value: filter, onChange: setFilter, containerClassName: 'w-full' }), jsx(SortSelect, {})] }),
       all
         ? jsx('div', { className: 'prs-scroll', children: jsx(Inbox, { filter }) })
         : jsx(RepoList, { repo, filter }, repo),

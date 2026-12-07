@@ -29,11 +29,21 @@ export const ModelCatalogMenu = ({ controller }) => <div style={{ padding: 6, di
   {[['gpt-5.6-sol', 'OpenAI Codex'], ['deepseek-v4.1-flash', 'OpenCode Go'], ['claude-sonnet-5-5', 'Anthropic']].map(([m, p]) => <button key={m} onClick={() => controller.select(m, p)} style={{ textAlign: 'left', background: 'none', border: 0, color: 'var(--ui-text-primary)', padding: '5px 6px', font: 'inherit', cursor: 'pointer' }}>{m} <span style={{ color: 'var(--ui-text-tertiary)' }}>{p}</span></button>)}</div>
 export const SearchField = ({ value, onChange, placeholder }) => <input className="prs-in" style={{ width: '100%', background: 'var(--ui-bg-secondary)', borderColor: 'var(--ui-stroke-secondary)' }} value={value} placeholder={placeholder} onChange={e => onChange(e.target.value)} />
 export const SegmentedControl = ({ options, value, onChange }) => <span>{options.map(o => <button key={o.id} onClick={() => onChange(o.id)} style={{ font: 'inherit', background: value === o.id ? 'var(--ui-bg-tertiary)' : 'none', color: 'inherit', border: '1px solid var(--ui-stroke-secondary)', padding: '2px 8px' }}>{o.label}</button>)}</span>
-export const Select = ({ children }) => <div>{children}</div>
-export const SelectTrigger = () => <div style={{ border: '1px solid var(--ui-stroke-secondary)', borderRadius: 4, padding: '3px 8px', background: 'var(--ui-bg-secondary)' }}>All my open PRs ▾</div>
+const SEL = createContext(null)
+const itemLabel = (children, value) => {
+  for (const c of React.Children.toArray(children)) {
+    if (!c?.props) continue
+    if (c.type === SelectItem && c.props.value === value) return c.props.children
+    const hit = itemLabel(c.props.children, value)
+    if (hit) return hit
+  }
+  return null
+}
+export const Select = ({ value, onValueChange, children }) => { const [open, setOpen] = useState(false); return <SEL.Provider value={{ value, onValueChange, open, setOpen, label: itemLabel(children, value) }}><div style={{ position: 'relative' }}>{children}</div></SEL.Provider> }
+export const SelectTrigger = props => { const c = useContext(SEL); return <button aria-label={props['aria-label']} onClick={() => c.setOpen(!c.open)} style={{ width: '100%', textAlign: 'left', font: 'inherit', color: 'inherit', border: '1px solid var(--ui-stroke-secondary)', borderRadius: 4, padding: '3px 8px', background: 'var(--ui-bg-secondary)' }}>{c.label} ▾</button> }
 export const SelectValue = () => null
-export const SelectContent = () => null
-export const SelectItem = () => null
+export const SelectContent = ({ children }) => { const c = useContext(SEL); return c.open ? <div role="listbox" style={{ position: 'absolute', top: '110%', right: 0, zIndex: 50, minWidth: 170, background: 'var(--ui-bg-card)', border: '1px solid var(--ui-stroke-primary)', borderRadius: 6, padding: 4, display: 'grid' }}>{children}</div> : null }
+export function SelectItem({ value, children, disabled }) { const c = useContext(SEL); return <button role="option" aria-selected={c.value === value} disabled={disabled} onClick={() => { c.onValueChange(value); c.setOpen(false) }} style={{ textAlign: 'left', background: c.value === value ? 'var(--ui-bg-tertiary)' : 'none', border: 0, color: 'var(--ui-text-primary)', padding: '4px 8px', font: 'inherit', cursor: 'pointer' }}>{children}</button> }
 export const ConfirmDialog = ({ open, title, description, confirmLabel, onClose, onConfirm }) => open ? <div style={{ position: 'absolute', inset: 0, background: '#0008', display: 'grid', placeItems: 'center', zIndex: 60 }}><div style={{ background: 'var(--ui-bg-card)', border: '1px solid var(--ui-stroke-primary)', borderRadius: 8, padding: 16, width: 330 }}><div style={{ fontWeight: 600 }}>{title}</div><p style={{ color: 'var(--ui-text-secondary)' }}>{description}</p><div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}><Button variant="outline" onClick={onClose}>Cancel</Button><Button onClick={() => { onConfirm(); onClose() }}>{confirmLabel}</Button></div></div></div> : null
 export const PALETTE_AREA = 'palette'
 export const STATUSBAR_AREAS = { right: 'sb.right' }
